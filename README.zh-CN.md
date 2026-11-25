@@ -4,22 +4,27 @@
 
 [English](README.md) | **中文**
 
-正文里删掉一条引用，全文编号都变了，可表格、图题、表注里的 `[12]` 还是旧号——这是 Zotero 在 Word 里最容易出错的地方。
+用 Zotero 写 Word 论文时，正文里删掉或挪动一条引用，全文编号会跟着变，但表格、图题、表注里的 `[12]` 还停留在旧号。文档改多了，引注域还容易跨段落裂开，或者因为文献库里删过条目而断链。
 
-`zotdocx` 直接修 `.docx` 里的引用域：只动这一个文件，不碰你的文献库，也不重新排版。
+`zotdocx` 直接检查和修复 `.docx` 里的 Zotero 引用域。它只改传入的文档本身，不改动文献库，也不会动你原有的排版和正文文字。
 
-任何 Zotero 样式都能用。其中 `renumber` 和 `lift` 只对数字制有意义——GB/T 7714、IEEE、Nature、Vancouver 以及其它编号制 CSL 样式——因为它们排的是编号；著者-出版年样式（APA、Harvard）没有编号可排，这两个命令跳过，`status`、`heal`、`repair` 照常可用。
+## 安装和试跑
 
-## 快速开始
+需要 Python 3.9 及以上，唯一依赖是 `lxml`：
 
 ```bash
 pip install zotdocx
+```
+
+不想直接拿真论文试的话，先跑 `demo` 看效果：
+
+```bash
 zotdocx demo
 ```
 
-`demo` 在当前目录生成 `demo.docx`（合成文档，两个引注域，几处故意留的毛病），然后打印一次只读体检和一次 `renumber` 干跑：
+它会在当前目录生成一个带几处常见毛病的合成文档 `demo.docx`，做一遍 `status` 体检并打印一次 `renumber` 预演：
 
-```
+```text
 demo.docx
   部件 7 个；document.xml 0.00 MB
   样式 未记录
@@ -33,97 +38,90 @@ demo.docx
 纯文本 正文 1 · 表格 1 · 表注图注 1 · 图题表题 1
 ```
 
-换成自己的稿子：
+需要接脚本时可以加 `--json`。`status` 的退出码含义：`0` 表示正常，`1` 表示查出问题，`2` 表示参数或文件错误。
+
+## 遇到什么问题，跑哪条命令
+
+所有修改类命令**默认只预演，不改文件**。确认无误后加上 `--apply` 才会落盘，原文件会自动备份为 `*.bak_<时间戳>`；也可以用 `--out 新文件.docx` 另存。
+
+| 遇到的情况 | 对应命令 |
+|---|---|
+| 先给论文做个全面体检 | `zotdocx status 论文.docx` |
+| 引注域跨段落裂开，或域内编号和页面显示不一致 | `zotdocx heal 论文.docx --apply` |
+| 编号没按首次引用排序，或表格、图题、表注里的 `[12]` 还是旧号 | `zotdocx renumber 论文.docx --apply` |
+| 正文里混了纯文本 `[3]`、`[12,13]`，想补成 Zotero 活域 | `zotdocx lift 论文.docx --apply` |
+| 文献库删改重导过，文档里出现断链引用 | `zotdocx repair 论文.docx --apply` |
+| Zotero 刷新时反复报「无法删除范围」 | `zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply` |
+
+拿到一篇编号乱掉的数字制论文，通常按这个顺序走一遍就够了：
 
 ```bash
-zotdocx status 论文.docx          # 只读体检；有问题时退出码 1
-zotdocx renumber 论文.docx        # 干跑，只打印会改什么
+zotdocx status 论文.docx
+zotdocx heal 论文.docx --apply
 zotdocx renumber 论文.docx --apply
 ```
 
-## 处理的问题
+## 命令一览
 
-- 引注域跨段落，域尾落在下一段
-- 域内编号与页面显示的编号不一致
-- 编号顺序与实际引用顺序不符
-- 正文中的纯文本引用（`[3]`、`[12,13]`）未上宏
-- 引用域指向的条目已从文献库删除（断链）
-- Zotero 刷新时报「无法删除范围」
-
-## 命令
-
-| 命令 | 功能 |
+| 命令 | 作用 |
 |---|---|
-| `demo` | 生成合成示例文档并检查一遍 |
-| `status` | 检查域结构、条目、编号、上标状态与纯文本引用分布 |
-| `heal` | 修复跨段落引注域，对齐域内编号与显示编号 |
-| `renumber` | 按首次引用顺序重排编号，同步表格、图题、表注中的纯文本数字 |
-| `lift` | 将正文中的纯文本引用补为活域 |
-| `repair` | 按 item key 或题名重新连接断链引用 |
-| `patch` | 检查或打上「无法删除范围」的补丁 |
+| `demo` | 生成合成示例 `demo.docx`，跑一遍检查和重排预演 |
+| `status` | 报告域结构、条目数、编号一致性、上标状态、纯文本引用分布和断链情况 |
+| `heal` | 把跨段引注域收回正确段落，对齐域内编号与页面显示编号 |
+| `renumber` | 按首次引用顺序重排编号，同步更新表格、图题、表注里的纯文本数字 |
+| `lift` | 把正文里的纯文本引用转回 Zotero 活域 |
+| `repair` | 对照 `zotero.sqlite`，按 item key 或完整题名重新接上断链 |
+| `patch` | 检查或应用「无法删除范围」的 Zotero 客户端补丁 |
 
-## 安装
+## 文献库查找顺序
 
-```bash
-pip install zotdocx
-```
+`repair` 以及 `status` 的断链检查需要读取 `zotero.sqlite`（查询前会复制到临时目录，只读打开），按以下顺序查找：
 
-需要 Python 3.9 及以上，唯一依赖是 `lxml`。从源码装用 `pip install .`。
+1. 命令行参数 `--zotero-db <路径>`
+2. 环境变量 `ZOTERO_DB`
+3. 默认路径 `~/Zotero/zotero.sqlite`
 
-`repair` 和 `status` 的断链检查需要 `zotero.sqlite`，按这个顺序找：`--zotero-db`、环境变量 `ZOTERO_DB`、`~/Zotero/zotero.sqlite`。都没找到时，文档内的检查照常做，断链检查跳过。
+如果都没找到，文档内部的检查照常执行，只跳过断链那一项。
 
-## 使用
+## 处理原则与样式支持
 
-写入类命令默认只干跑，加 `--apply` 才落盘：
+- 修改文档时只替换 zip 包内的 `word/document.xml`，其余部件逐字节原样保留。
+- 表格、图题、表注里的引用保持纯文本，`renumber` 只同步里面的数字，不会把它们硬转成域。
+- 扫描图题、表注和参考文献区时，同时识别中英文常见写法（图 / 表 / 注 / 参考文献，Figure / Table / Note / References）。
+- `status`、`heal`、`repair` 适用于任意 Zotero CSL 样式；`renumber` 和 `lift` 针对数字制样式（GB/T 7714、IEEE、Nature、Vancouver 等），遇到 APA、Harvard 这类著者-出版年样式会自动跳过。
 
-```bash
-zotdocx heal     稿件.docx            # 只打印将要修改的内容
-zotdocx heal     稿件.docx --apply    # 写入，原文件备份为 *.bak_<时间戳>
-zotdocx lift     稿件.docx --apply --out 新文件.docx
-```
+## 解决「无法删除范围」：Zotero 集成补丁
 
-`status` 发现问题时退出码为 1，无问题为 0；用法错误和文件错误为 2。
-
-## 处理范围
-
-- 仅替换 docx 包内的 `word/document.xml`，其他部件逐字节保留。
-- 表格、图题、表注中的编号保持纯文本，`renumber` 只同步数字，不转为活域。
-- 图题表题、表注、参考文献标题同时识别中英文写法（图 / 表 / 注 / 参考文献，Table / Figure / Note / References）。
-- 文献库只读，查询前复制到临时目录。
-- 不修改正文文字，不排版，不做定稿处理。
-
-## 限制
-
-- 仅支持数字型 CSL 样式。著者-出版年样式没有编号可排。
-- 仅在 Windows 与 Word 环境验证。
-- 编号被拆分为多个 run 时不处理，列在输出中。
-- `repair` 仅依据 item key 与完整题名匹配，无法匹配时报告，不作推测。
-- `patch` 会改写 Zotero `omni.ja` 里的 `integration.js`。需要对 Zotero 目录的写权限；找不到 `setText` 的常见写法时直接停下，不改任何东西。
-- `patch` 同时会把正文引用号压平（`\super` 被剥掉）。用 [docs/word-superscript.zh-CN.md](docs/word-superscript.zh-CN.md) 里的 Word 宏补回上标；`status` 会报告还有多少个引注域没有上标。
-
-## 测试
-
-```bash
-python tests/run_all.py
-```
-
-测试使用测试进程内生成的合成文档（中英文各一份），不含真实论文或文献库内容。同一套测试在 GitHub Actions 上跑 Python 3.9、3.11、3.13。
-
-## 高级：Zotero 集成补丁
-
-如果 Zotero 报「无法删除范围」、引注域反复损坏，原因在 Zotero 一侧，不在文档里：
+如果 Zotero 刷新时一直报 **无法删除范围（Cannot delete range）**，问题出在 Zotero 自身的 Word 集成脚本，单修 `.docx` 还会复发。可以给 Zotero 打上补丁：
 
 ```powershell
 zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply
 ```
 
-它先备份 `omni.ja`，改写里面的 `integration.js`，重建并自检通过后才替换原文件。加进去的片段是本项目自己的 MIT 代码，不携带 Zotero 代码。细节、上标代价和手工兜底见 [docs/integration-patch.zh-CN.md](docs/integration-patch.zh-CN.md)。它改的是 Zotero 而不是文档，Zotero 升级会把它覆盖掉。
+执行时会先备份 `omni.ja`，用本项目自写的 MIT 片段改写里面的 `integration.js`，重建并校验通过后再替换原文件。注意这个改动落在 Zotero 安装目录里，Zotero 更新后会覆盖掉，升级完再跑一次即可。细节和手工方案见 [docs/integration-patch.zh-CN.md](docs/integration-patch.zh-CN.md)。
 
-补丁走的是纯文本写入，所以正文引用号会变成平排。用 [docs/word-superscript.zh-CN.md](docs/word-superscript.zh-CN.md) 里的 Word 宏补回上标，装好巡检之后刷新不用管。文档当前什么状态，看 `zotdocx status`：
+补丁的副作用是：走纯文本写入路径会丢掉 `\super`，导致正文引用号变成平排。配套的 Word 宏在 [docs/word-superscript.zh-CN.md](docs/word-superscript.zh-CN.md)，装好后可以自动把上标补回来。当前文档有多少条没上标，跑 `zotdocx status` 就能看到：
 
-```
+```text
 上标   数字制引注 32 个：整条上标 32 · 整条非上标 0 · 域内混排 0
 ```
+
+## 已知限制
+
+- 目前只在 Windows + Microsoft Word 环境下验证过。
+- 被拆成多个 XML run 的纯文本编号会在输出里列出，不会强行上宏。
+- `repair` 只按 item key 或完整题名精确匹配，匹配不上的直接报错，不做模糊猜测。
+- `patch` 需要 Zotero 安装目录的写权限；如果目标版本里的 `setText` 写法不符预期，会直接退出，不改动原文件。
+
+## 本地开发与测试
+
+从源码安装用 `pip install .`，测试命令：
+
+```bash
+python tests/run_all.py
+```
+
+测试使用运行期动态生成的合成中英文文档，仓库里不含任何真实论文或文献库数据。GitHub Actions 上同步跑了 Python 3.9、3.11、3.13 的测试。
 
 ## 许可
 

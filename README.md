@@ -4,20 +4,27 @@
 
 **English** | [中文](README.zh-CN.md)
 
-`zotdocx` repairs Zotero citation fields inside a `.docx`. It edits the file only: it does not touch the Zotero library, and it does not re-typeset the document.
+When you delete or move a Zotero citation in a Word manuscript, the body numbers update, while plain-text references sitting inside tables, figure captions, and table notes (`[12]`) stay stuck on the old numbers. Citation fields also break across paragraph boundaries or lose track of items deleted from your library.
 
-It works with any Zotero citation style. `renumber` and `lift` only apply to numeric styles — GB/T 7714, IEEE, Nature, Vancouver and any other numbered CSL style — because they reorder numbers; author–date styles such as APA or Harvard have no numbers to reorder, so those two are skipped. `status`, `heal` and `repair` work with any style.
+`zotdocx` inspects and repairs Zotero citation fields directly inside `.docx` files. It only writes to the document you pass in, leaving your Zotero database untouched and preserving your existing layout.
 
-## Quick start
+## Install and quick try
+
+Requires Python 3.9+ (`lxml` is the only dependency):
 
 ```bash
 pip install zotdocx
+```
+
+To see what it reports before touching a real manuscript, run `demo`:
+
+```bash
 zotdocx demo
 ```
 
-`demo` writes `demo.docx` into the current directory — a synthetic document with two citation fields and a few known defects — then prints a read-only report and a dry run of `renumber`:
+This creates a small synthetic `demo.docx` in the current directory with a couple of intentional citation defects, runs `status`, and prints a dry-run preview of `renumber`:
 
-```
+```text
 demo.docx
   部件 7 个；document.xml 0.00 MB
   样式 未记录
@@ -31,100 +38,91 @@ demo.docx
 纯文本 正文 1 · 表格 1 · 表注图注 1 · 图题表题 1
 ```
 
-Then point it at your own file:
+Console output is currently in Chinese. For scripts or CI checks, use `--json` and exit codes (`0` = clean, `1` = issues found, `2` = usage or file error).
 
-```bash
-zotdocx status 论文.docx          # read-only report; exit code 1 if something is off
-zotdocx renumber 论文.docx        # dry run, prints what would change
-zotdocx renumber 论文.docx --apply
-```
+## Which command to run
 
-The console output is in Chinese; numbers, exit codes and `--json` are the stable interface for scripts.
+Every command that modifies a `.docx` runs as a **dry run by default**. Add `--apply` to write changes; the original file is backed up as `*.bak_<timestamp>` (or pass `--out new.docx` to write elsewhere).
 
-## What it fixes
-
-- Citation fields split across paragraphs, with the field end in the next paragraph
-- Numbers stored in a field that disagree with the numbers shown on the page
-- Numbering that does not follow the order of first citation
-- Plain-text citations in the body (`[3]`, `[12,13]`) that are not live fields
-- Citation fields pointing to items removed from the library (broken links)
-- Zotero's "Cannot delete range" error when refreshing
-
-## Commands
-
-| Command | What it does |
+| Situation | Command |
 |---|---|
-| `demo` | Write a synthetic sample document and check it |
-| `status` | Report field structure, item count, numbering consistency, superscript state, plain-text citations |
-| `heal` | Repair cross-paragraph citation fields; align stored and displayed numbers |
-| `renumber` | Renumber by first citation and sync plain-text numbers in tables, captions and notes |
-| `lift` | Turn plain-text citations in the body into live fields |
-| `repair` | Relink broken citations by item key or title |
-| `patch` | Check, or apply, the workaround for Zotero's "Cannot delete range" |
+| Check what is wrong in a manuscript | `zotdocx status paper.docx` |
+| Citation fields split across paragraphs, or stored vs. shown numbers disagree | `zotdocx heal paper.docx --apply` |
+| Numbers are out of order, or table/caption/note `[12]` refs need syncing | `zotdocx renumber paper.docx --apply` |
+| Plain-text `[3]` or `[12,13]` in body paragraphs should be live Zotero fields | `zotdocx lift paper.docx --apply` |
+| Citations point to items removed or re-imported in Zotero | `zotdocx repair paper.docx --apply` |
+| Zotero keeps throwing "Cannot delete range" on refresh | `zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply` |
 
-## Install
-
-```bash
-pip install zotdocx
-```
-
-Python 3.9 or later; the only dependency is `lxml`. From a checkout, `pip install .`.
-
-`repair`, and the broken-link part of `status`, need `zotero.sqlite`. It is looked up in this order: `--zotero-db`, the `ZOTERO_DB` environment variable, then `~/Zotero/zotero.sqlite`. If none is found, the document-side checks still run and the broken-link check is skipped.
-
-## Usage
-
-Write commands are dry runs until `--apply` is given:
+A typical cleanup pass on a numbered thesis looks like:
 
 ```bash
-zotdocx heal     manuscript.docx            # print what would change
-zotdocx heal     manuscript.docx --apply    # write, original backed up as *.bak_<timestamp>
-zotdocx lift     manuscript.docx --apply --out new.docx
+zotdocx status paper.docx
+zotdocx heal paper.docx --apply
+zotdocx renumber paper.docx --apply
 ```
 
-Exit code is 1 when `status` finds a problem, 0 otherwise, and 2 for usage or file errors.
+## Commands reference
 
-## Scope
+| Command | Summary |
+|---|---|
+| `demo` | Create a synthetic `demo.docx` and run `status` + dry-run `renumber` |
+| `status` | Report field structure, item count, numbering mismatches, superscript state, plain-text refs, and broken links |
+| `heal` | Pull cross-paragraph field ends back into the right paragraph and align stored vs. displayed numbers |
+| `renumber` | Reorder citations by first appearance and sync plain-text numbers in tables, captions, and notes |
+| `lift` | Convert plain-text citations in body text into live Zotero fields |
+| `repair` | Relink broken citations by item key or exact title against `zotero.sqlite` |
+| `patch` | Inspect or apply the `omni.ja` workaround for Zotero's "Cannot delete range" error |
 
-- Only `word/document.xml` is replaced; every other part of the package is preserved byte for byte.
-- Numbers in table cells, captions and notes stay plain text; `renumber` syncs the digits and never turns them into fields.
-- Caption, note and bibliography headings are recognised in both Chinese (图 / 表 / 注 / 参考文献) and English (Table / Figure / Note / References).
-- The Zotero database is opened read-only, from a temporary copy.
-- No wording changes, no layout, no conversion to a final plain-text manuscript.
+## Locating `zotero.sqlite`
 
-## Limitations
+`repair` and the broken-link check in `status` read `zotero.sqlite` via a temporary read-only copy. `zotdocx` checks these locations in order:
 
-- Numeric CSL styles only. Author–date styles have no numbers to reorder.
-- Verified on Windows with Word only.
-- Citations split across several runs are reported, not lifted.
-- `repair` matches by item key or exact title; anything else is reported, never guessed.
-- `patch` rewrites `integration.js` inside Zotero's `omni.ja`. It needs write access to the Zotero directory, and it stops without touching anything if `setText` is not where it expects.
-- `patch` also flattens body citation numbers, because it drops the `\super` control word. The Word-side macro in [docs/word-superscript.md](docs/word-superscript.md) puts the superscript back; `status` reports how many citation fields still lack it.
+1. `--zotero-db <path>`
+2. `ZOTERO_DB` environment variable
+3. `~/Zotero/zotero.sqlite`
 
-## Tests
+If no database is found, document-side checks still run and broken-link checking is skipped.
 
-```bash
-python tests/run_all.py
-```
+## How it handles the file
 
-Tests run against synthetic documents built in the test process, in Chinese and English. No real manuscript or library content is included. The same suite runs on GitHub Actions for Python 3.9, 3.11 and 3.13.
+- Only `word/document.xml` is modified; every other file inside the `.docx` archive is copied byte for byte.
+- Plain-text numbers inside table cells, figure/table captions, and notes stay plain text; `renumber` updates the digits without converting them into Zotero fields.
+- Recognizes both Chinese (`图` / `表` / `注` / `参考文献`) and English (`Figure` / `Table` / `Note` / `References`) labels when scanning captions, notes, and bibliography sections.
+- Works with any Zotero CSL style for `status`, `heal`, and `repair`. `renumber` and `lift` only apply to numeric styles (such as GB/T 7714, IEEE, Nature, and Vancouver) and are skipped for author-date styles like APA or Harvard.
 
-## Advanced: Zotero integration patch
+## Fixing "Cannot delete range" (Zotero integration patch)
 
-If Zotero reports **Cannot delete range** and citation fields keep breaking, the cause is on the Zotero side, not in the document:
+If Zotero repeatedly fails with **Cannot delete range** when refreshing, the bug happens inside Zotero's Word integration script rather than your `.docx`. You can patch it with:
 
 ```powershell
 zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply
 ```
 
-`patch` backs up `omni.ja`, rewrites the `integration.js` inside it, and verifies the rebuilt package before replacing the original. The snippet it adds is this project's own MIT JavaScript; no Zotero code is shipped. Details, the superscript trade-off and the manual fallback are in [docs/integration-patch.md](docs/integration-patch.md). It modifies Zotero rather than the document, and a Zotero update overwrites it.
+`patch` backs up `omni.ja`, updates `integration.js` inside it using this project's own MIT-licensed snippet, and verifies the rebuilt archive before replacing the original. Note that Zotero updates overwrite `omni.ja`, so you will need to re-apply the patch after upgrading Zotero. Full details and manual steps are in [docs/integration-patch.md](docs/integration-patch.md).
 
-Because the patched write path is plain text, body citation numbers come out flat. The Word-side macro in [docs/word-superscript.md](docs/word-superscript.md) sets them back to superscript, and keeps them there while you refresh. `zotdocx status` tells you where the document stands:
+One side effect: because the patched write path inserts plain text without `\super`, body citation numbers come out flat instead of superscript. The Word macro in [docs/word-superscript.md](docs/word-superscript.md) restores superscript formatting and keeps it updated on refresh. You can check superscript coverage at any time with `zotdocx status`:
 
-```
+```text
 上标   数字制引注 32 个：整条上标 32 · 整条非上标 0 · 域内混排 0
 ```
 
+## Known limitations
+
+- Tested on Windows with Microsoft Word.
+- Plain-text citations split across multiple XML runs are reported rather than automatically lifted.
+- `repair` matches strictly by item key or exact title; ambiguous items are reported for manual handling.
+- `patch` requires write access to the Zotero installation folder and aborts without changing anything if `setText` does not match the expected pattern.
+
+## Development and tests
+
+Install from a local clone with `pip install .`, then run the test suite:
+
+```bash
+python tests/run_all.py
+```
+
+Tests build synthetic Chinese and English `.docx` fixtures on the fly (no real manuscripts or library data are stored in this repository) and run on GitHub Actions across Python 3.9, 3.11, and 3.13.
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
