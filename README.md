@@ -4,7 +4,7 @@
 
 **English** | [中文](README.zh-CN.md)
 
-When you delete or move a Zotero citation in a Word manuscript, the body numbers update, while plain-text references sitting inside tables, figure captions, and table notes (`[12]`) stay stuck on the old numbers. Citation fields also break across paragraph boundaries or lose track of items deleted from your library.
+When writing Word manuscripts with Zotero, three citation issues come up repeatedly: AI-drafted or rewritten manuscripts contain plain-text citations (`[1]`, `[2,3]`, `[4-6]`) that otherwise have to be re-inserted into Zotero one by one; deleting or moving a citation leaves plain-text `[12]` refs inside tables, captions, and notes stuck on old numbers; and heavy editing splits citation fields across paragraphs or leaves broken links after library edits.
 
 `zotdocx` inspects and repairs Zotero citation fields directly inside `.docx` files. It only writes to the document you pass in, leaving your Zotero database untouched and preserving your existing layout.
 
@@ -49,7 +49,7 @@ Every command that modifies a `.docx` runs as a **dry run by default**. Add `--a
 | Check what is wrong in a manuscript | `zotdocx status paper.docx` |
 | Citation fields split across paragraphs, or stored vs. shown numbers disagree | `zotdocx heal paper.docx --apply` |
 | Numbers are out of order, or table/caption/note `[12]` refs need syncing | `zotdocx renumber paper.docx --apply` |
-| Plain-text `[3]` or `[12,13]` in body paragraphs should be live Zotero fields | `zotdocx lift paper.docx --apply` |
+| AI-drafted or plain-text `[1]`, `[2,3]`, `[4-6]` in body paragraphs should become live Zotero fields (even with zero existing Zotero fields) | `zotdocx lift paper.docx --apply` |
 | Citations point to items removed or re-imported in Zotero | `zotdocx repair paper.docx --apply` |
 | Zotero keeps throwing "Cannot delete range" on refresh | `zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply` |
 
@@ -69,13 +69,13 @@ zotdocx renumber paper.docx --apply
 | `status` | Report field structure, item count, numbering mismatches, superscript state, plain-text refs, and broken links |
 | `heal` | Pull cross-paragraph field ends back into the right paragraph and align stored vs. displayed numbers |
 | `renumber` | Reorder citations by first appearance and sync plain-text numbers in tables, captions, and notes |
-| `lift` | Convert plain-text citations in body text into live Zotero fields |
+| `lift` | Convert plain-text body citations (`[1]`, `[2,3]`, `[4-6]`) into live superscript Zotero fields, reusing existing fields or synthesizing new ones from the reference list + `zotero.sqlite` |
 | `repair` | Relink broken citations by item key or exact title against `zotero.sqlite` |
 | `patch` | Inspect or apply the `omni.ja` workaround for Zotero's "Cannot delete range" error |
 
 ## Locating `zotero.sqlite`
 
-`repair` and the broken-link check in `status` read `zotero.sqlite` via a temporary read-only copy. `zotdocx` checks these locations in order:
+`lift` (when synthesizing new fields), `repair`, and the broken-link check in `status` read `zotero.sqlite` via a temporary read-only copy (cleaned up right after reading). `zotdocx` checks these locations in order:
 
 1. `--zotero-db <path>`
 2. `ZOTERO_DB` environment variable
@@ -109,7 +109,8 @@ One side effect: because the patched write path inserts plain text without `\sup
 ## Known limitations
 
 - Tested on Windows with Microsoft Word.
-- Plain-text citations split across multiple XML runs are reported rather than automatically lifted.
+- When synthesizing fields from scratch, `lift` uses the manuscript's plain-text reference list as clues and matches strictly against `zotero.sqlite` by DOI or normalized title (with year/author disambiguation). Unmatched or ambiguous entries are skipped and reported (pass `--show-text` to print titles and raw reference lines), and the original plain-text bibliography is left intact.
+- After running `lift --apply` on a fresh plain-text manuscript, open Word and click Zotero **Refresh** once to take over the new fields (Word will prompt for a citation style on first use), then insert a live bibliography with **Add/Edit Bibliography** if needed.
 - `repair` matches strictly by item key or exact title; ambiguous items are reported for manual handling.
 - `patch` requires write access to the Zotero installation folder and aborts without changing anything if `setText` does not match the expected pattern.
 

@@ -4,7 +4,7 @@
 
 [English](README.md) | **中文**
 
-用 Zotero 写 Word 论文时，正文里删掉或挪动一条引用，全文编号会跟着变，但表格、图题、表注里的 `[12]` 还停留在旧号。文档改多了，引注域还容易跨段落裂开，或者因为文献库里删过条目而断链。
+用 Zotero 写 Word 论文时，常见三类烦心事：AI 写好或改写的论文里，正文引用 `[1]`、`[2,3]`、`[4-6]` 全是纯文本，得一个个手动插回 Zotero；正文删改引用后，表格、图题、表注里的 `[12]` 还停留在旧号；文档改多了，引注域容易跨段落裂开，或者因为文献库删过条目而断链。
 
 `zotdocx` 直接检查和修复 `.docx` 里的 Zotero 引用域。它只改传入的文档本身，不改动文献库，也不会动你原有的排版和正文文字。
 
@@ -49,7 +49,7 @@ demo.docx
 | 先给论文做个全面体检 | `zotdocx status 论文.docx` |
 | 引注域跨段落裂开，或域内编号和页面显示不一致 | `zotdocx heal 论文.docx --apply` |
 | 编号没按首次引用排序，或表格、图题、表注里的 `[12]` 还是旧号 | `zotdocx renumber 论文.docx --apply` |
-| 正文里混了纯文本 `[3]`、`[12,13]`，想补成 Zotero 活域 | `zotdocx lift 论文.docx --apply` |
+| AI 写的纯文本论文或手敲正文里有 `[1]`、`[2,3]`、`[4-6]`，想自动批量上宏（无需 Word 里插过） | `zotdocx lift 论文.docx --apply` |
 | 文献库删改重导过，文档里出现断链引用 | `zotdocx repair 论文.docx --apply` |
 | Zotero 刷新时反复报「无法删除范围」 | `zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply` |
 
@@ -69,13 +69,13 @@ zotdocx renumber 论文.docx --apply
 | `status` | 报告域结构、条目数、编号一致性、上标状态、纯文本引用分布和断链情况 |
 | `heal` | 把跨段引注域收回正确段落，对齐域内编号与页面显示编号 |
 | `renumber` | 按首次引用顺序重排编号，同步更新表格、图题、表注里的纯文本数字 |
-| `lift` | 把正文里的纯文本引用转回 Zotero 活域 |
+| `lift` | 把正文纯文本引用（`[1]`、`[2,3]`、`[4-6]`）批量转为 Zotero 活域（默认上标）：优先复用本文已有域，本文没出现过的自动对照文末参考文献表查 `zotero.sqlite` 从零造域 |
 | `repair` | 对照 `zotero.sqlite`，按 item key 或完整题名重新接上断链 |
 | `patch` | 检查或应用「无法删除范围」的 Zotero 客户端补丁 |
 
 ## 文献库查找顺序
 
-`repair` 以及 `status` 的断链检查需要读取 `zotero.sqlite`（查询前会复制到临时目录，只读打开），按以下顺序查找：
+`lift`（从零查库上宏）、`repair` 以及 `status` 的断链检查需要读取 `zotero.sqlite`（查询前会复制到临时文件，只读打开，用完自动清理），按以下顺序查找：
 
 1. 命令行参数 `--zotero-db <路径>`
 2. 环境变量 `ZOTERO_DB`
@@ -109,7 +109,8 @@ zotdocx patch --zotero-dir "C:\Program Files\Zotero" --auto --apply
 ## 已知限制
 
 - 目前只在 Windows + Microsoft Word 环境下验证过。
-- 被拆成多个 XML run 的纯文本编号会在输出里列出，不会强行上宏。
+- `lift` 从零造域时，以文末纯文本参考文献表为线索，按 DOI / 归一化题名（+年份/作者消歧）严格匹配 `zotero.sqlite`（不猜不编）；未入库、题名被改写或库里重名多义的条目会跳过并在输出里报出（加 `--show-text` 可看完整题名与原文线索），且不会自动删掉文末原有纯文本参考文献。
+- 全新纯文本稿件跑完 `lift --apply` 后，回 Word 点一次 Zotero **Refresh** 即可接管所有新域（首次使用会弹出样式选择）；需要活参考文献表时再点 **Add/Edit Bibliography** 后手动删去旧文本即可。
 - `repair` 只按 item key 或完整题名精确匹配，匹配不上的直接报错，不做模糊猜测。
 - `patch` 需要 Zotero 安装目录的写权限；如果目标版本里的 `setText` 写法不符预期，会直接退出，不改动原文件。
 
