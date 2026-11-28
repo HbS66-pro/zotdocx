@@ -34,7 +34,7 @@ Paste the text — do not use **File → Import**. The `.bas` files are UTF-8 wh
 ## What it does
 
 - `ZoteroFixCitationsSuper` sets `Result.Font.Superscript = True` on every `ZOTERO_ITEM` field that is not superscript already.
-- `ZoteroFixTick` runs every 5 seconds and re-applies the fix as soon as any citation field loses it.
+- `ZoteroFixTick` runs every 5 seconds and re-applies the fix as soon as any citation field loses it; pauses automatically when no document window is open and resumes on the next document open.
 - `ZoteroFixNow` fixes once, silently.
 - `ZoteroCitationList` prints each citation and its superscript state to the Immediate window (`Ctrl+G`).
 - `ZoteroFixStop` stops the check loop.

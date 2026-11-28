@@ -34,7 +34,7 @@
 ## 它做什么
 
 - `ZoteroFixCitationsSuper`：把当前文档里每个 `ZOTERO_ITEM` 域的 `Result.Font.Superscript` 设为 `True`，只对还不是上标的动手。手动版就是它。
-- `ZoteroFixTick`：每 5 秒看一次当前文档，发现任何一个引注域缺上标，就把全部引注域扫一遍。自动版靠它。
+- `ZoteroFixTick`：每 5 秒看一次当前文档，发现任何一个引注域缺上标，就把全部引注域扫一遍；没有打开的文档时自动停表，等下次打开文档再恢复。自动版靠它。
 - `ZoteroFixNow`：立刻补一次，不弹窗。
 - `ZoteroCitationList`：把每个引用域的文字和上标状态打到立即窗口（`Ctrl+G`），排查用。
 - `ZoteroFixStop`：停掉巡检。

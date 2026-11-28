@@ -34,14 +34,17 @@ Public Sub ZoteroFixCitationsSuper(Optional ByVal Silent As Boolean = False)
 
     For Each f In doc.Fields
         On Error Resume Next
+        code = ""
         code = f.Code.Text
         Err.Clear
         On Error GoTo finish
         If InStr(code, "ZOTERO_ITEM") > 0 Then
             nCit = nCit + 1
-            If Not f.Result.Font.Superscript Then
-                f.Result.Font.Superscript = True
-                nFixed = nFixed + 1
+            If Len(f.Result.Text) > 0 Then
+                If f.Result.Font.Superscript <> True Then
+                    f.Result.Font.Superscript = True
+                    nFixed = nFixed + 1
+                End If
             End If
         ElseIf InStr(code, "CSL_BIBLIOGRAPHY") > 0 Then
             nBib = nBib + 1

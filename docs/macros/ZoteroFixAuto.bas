@@ -15,9 +15,27 @@ Option Explicit
 
 Private Const TICK_SECONDS As Long = 5
 Private mStopped As Boolean
+Private mScheduled As Boolean
+Private mNextRun As Date
+Private mBusy As Boolean
 
 ' 挂 WithEvents 的实例必须声明在标准模块里并保持存活
 Public WordEventsApp As WordEvents
+
+' 统一排程：没有可见文档时不排；已有未过期排程时不重复叠加
+Private Sub ScheduleNext(ByVal delaySec As Long)
+    On Error Resume Next
+    If mStopped Then Exit Sub
+    If Documents.Count = 0 Or Application.Windows.Count = 0 Then Exit Sub
+    If mScheduled And Now < mNextRun + TimeSerial(0, 0, TICK_SECONDS) Then Exit Sub
+    mNextRun = Now + TimeSerial(0, 0, delaySec)
+    mScheduled = True
+    Application.OnTime When:=mNextRun, Name:="ZoteroFixTick"
+    If Err.Number <> 0 Then
+        mScheduled = False
+        Err.Clear
+    End If
+End Sub
 
 ' 由 ThisDocument 的 AutoExec 调用：挂事件钩子 + 启动巡检
 Public Sub WordEventsInit()
@@ -34,13 +52,14 @@ End Sub
 Public Sub WordEventsKick()
     On Error Resume Next
     mStopped = False
-    Application.OnTime When:=Now + TimeSerial(0, 0, 1), Name:="ZoteroFixTick"
+    ScheduleNext 1
     Err.Clear
 End Sub
 
 ' 停止巡检
 Public Sub ZoteroFixStop()
     mStopped = True
+    mScheduled = False
 End Sub
 
 ' 巡检：只要发现有一个引注域缺上标，就把全部引注域扫一遍补上
@@ -51,20 +70,30 @@ Public Sub ZoteroFixTick()
     Dim needFix As Boolean
 
     On Error Resume Next
-    If mStopped Then Exit Sub
-    If Documents.Count > 0 Then
-        Set doc = ActiveDocument
-        For Each f In doc.Fields
-            code = f.Code.Text
-            If InStr(code, "ZOTERO_ITEM") > 0 Then
-                If Not f.Result.Font.Superscript Then
+    mScheduled = False
+    If mStopped Or mBusy Then Exit Sub
+    ' 无打开文档或无可见窗口时直接停表，不空转、不拖住后台 Word 进程
+    If Documents.Count = 0 Or Application.Windows.Count = 0 Then Exit Sub
+
+    mBusy = True
+    Set doc = ActiveDocument
+    For Each f In doc.Fields
+        code = ""
+        code = f.Code.Text
+        If Err.Number <> 0 Then
+            Err.Clear
+        ElseIf InStr(code, "ZOTERO_ITEM") > 0 Then
+            If Len(f.Result.Text) > 0 Then
+                If f.Result.Font.Superscript <> True Then
                     needFix = True
                     Exit For
                 End If
             End If
-        Next f
-        If needFix Then ZoteroFixCitationsSuper True
-    End If
+        End If
+    Next f
+    If needFix Then ZoteroFixCitationsSuper True
+    mBusy = False
+
     If Err.Number <> 0 Then Err.Clear
-    Application.OnTime When:=Now + TimeSerial(0, 0, TICK_SECONDS), Name:="ZoteroFixTick"
+    ScheduleNext TICK_SECONDS
 End Sub
