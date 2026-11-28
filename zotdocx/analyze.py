@@ -20,7 +20,7 @@ TAG_R = _Q('r')
 BODY, TABLE, CAPTION, NOTE, BIBLIO = 'body', 'table', 'caption', 'note', 'biblio'
 CTX_CN = {BODY: '正文', TABLE: '表格', CAPTION: '图题表题', NOTE: '表注图注', BIBLIO: '参考文献表'}
 
-NUM_RE = re.compile(r'\[\s*(\d+(?:\s*[,，\-–]\s*\d+)*)\s*\]')
+NUM_RE = re.compile(r'\[\s*(\d+(?:\s*[,，\-–—]\s*\d+)*)\s*\]')
 CAP_RE = re.compile(r'^\s*(图|表|Table|Figure|Fig\.?|Tab\.)\s*\d', re.I)
 NOTE_RE = re.compile(r'^\s*(注|Note|Notes)\s*[:：]', re.I)
 BIBLIO_HEAD_RE = re.compile(
@@ -74,17 +74,21 @@ def nums_of(s):
     """'[1, 3-5]' → [1,3,4,5]"""
     out = []
     for part in re.split(r'[,，]', s):
-        part = part.strip().replace('–', '-')
+        part = part.strip().replace('–', '-').replace('—', '-')
         if '-' in part:
             try:
-                a, b = part.split('-')
-                if 0 < int(b) - int(a) < 100:
-                    out.extend(range(int(a), int(b) + 1))
+                a, b = part.split('-', 1)
+                a, b = int(a.strip()), int(b.strip())
+                if 0 < a < b and b - a < 100:
+                    out.extend(range(a, b + 1))
                     continue
+                return []
             except ValueError:
-                pass
-        if part.isdigit():
+                return []
+        if part.isdigit() and int(part) > 0:
             out.append(int(part))
+        elif part:
+            return []
     return out
 
 

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """zotdocx 命令入口。"""
 import argparse
 import json
@@ -193,17 +193,38 @@ def cmd_heal(args):
 
 
 def cmd_lift(args):
+    db = db_path(args)
+    lib = Library(db) if db else None
     with Docx(args.docx) as z:
         xml = z.text(DOC)
-    new_xml, rep = lift_xml(xml)
+    new_xml, rep = lift_xml(xml, lib=lib)
     _validate(new_xml)
 
     print(os.path.basename(args.docx))
+    if db:
+        print(f'  文献库 {db}')
+    elif not getattr(args, 'no_lib', False):
+        print('  文献库 未找到 zotero.sqlite（仅复用本文已有活域；可用 --zotero-db 或 ZOTERO_DB 指定）')
     print(f'  域 {rep["fields_before"]} → {rep["fields_after"]}')
+    if rep.get('matched'):
+        print(f'  查库命中（文末参考文献表 → Zotero）：{len(rep["matched"])} 条')
+        for num, iid, why, title in rep['matched']:
+            if getattr(args, 'show_text', False):
+                print(f'    [{num}] → {title[:48]}（依据：{why}，id={iid}）')
+            else:
+                print(f'    [{num}] → id={iid}（依据：{why}）')
+    if rep.get('unmatched'):
+        print(f'  ! 以下文末参考文献未能唯一匹配 Zotero 条目（已跳过）：')
+        for num, st, det, raw in rep['unmatched']:
+            if getattr(args, 'show_text', False):
+                tail = f' | {raw}' if raw else ''
+                print(f'    [{num}] {st}：{det}{tail}')
+            else:
+                print(f'    [{num}] {st}（加 --show-text 查看题名与原文线索）')
     if rep['lifted']:
         print('  上宏：' + ' '.join(f'{t}(段{p})' for t, p in rep['lifted']))
     if rep.get('left'):
-        print(f'  ! 正文还剩 {len(rep["left"])} 处纯文本没上宏（多半是编号被拆成多个 run）：{rep["left"][:6]}')
+        print(f'  ! 正文还剩 {len(rep["left"])} 处纯文本没上宏：{rep["left"][:6]}')
     for t, why in rep['skipped']:
         print(f'  跳过 {t}：{why}')
     if not rep['lifted']:
@@ -221,6 +242,9 @@ def cmd_lift(args):
     with Docx(args.docx) as z:
         z.save_as(out, new_xml)
     print(f'  已写入：{out}')
+    if rep.get('from_lib'):
+        print('  下一步：回 Word 点一次 Zotero「Refresh」接管新域（全新文档会自动弹样式选择）；')
+        print('          如需活参考文献表，在文末点「Add/Edit Bibliography」后可手动删去旧纯文本参考文献。')
     return 0
 
 
@@ -423,7 +447,7 @@ def build_parser():
     p = sub.add_parser('status', help='体检：域结构、条目、编号、纯文本引用')
     p.add_argument('docx')
     p.add_argument('--zotero-db', metavar='PATH',
-                   help='zotero.sqlite 路径；不给则找 ~/Zotero/zotero.sqlite，再读 ZOTERO_DB')
+                   help='zotero.sqlite 路径；不给则读 ZOTERO_DB，再找 ~/Zotero/zotero.sqlite')
     p.add_argument('--show-text', action='store_true', help='打印纯文本引用所在段落（默认不打印正文）')
     p.add_argument('--json', action='store_true')
     p.set_defaults(func=cmd_status)
@@ -441,8 +465,12 @@ def build_parser():
     p.add_argument('--skip-note', action='store_true', help='不动表注图注里的纯文本编号')
     p.set_defaults(func=cmd_renumber)
 
-    p = sub.add_parser('lift', help='把正文里的纯文本引用编号补成 Zotero 活域（多条目自动合并）')
+    p = sub.add_parser('lift', help='把正文里的纯文本引用编号补成 Zotero 活域（支持复用已有域或查库从零造域）')
     p.add_argument('docx')
+    p.add_argument('--zotero-db', metavar='PATH',
+                   help='zotero.sqlite 路径；不给则读 ZOTERO_DB，再找 ~/Zotero/zotero.sqlite')
+    p.add_argument('--no-lib', action='store_true', help='不查 zotero.sqlite，仅复用本文已有单条目活域')
+    p.add_argument('--show-text', action='store_true', help='打印命中的文献题名与未匹配参考文献原文（默认不打印正文/题名）')
     p.add_argument('--apply', action='store_true', help='实际写入；默认只干跑')
     p.add_argument('--out', metavar='PATH', help='写到新文件（默认原地写，并自动备份）')
     p.set_defaults(func=cmd_lift)
@@ -450,7 +478,7 @@ def build_parser():
     p = sub.add_parser('repair', help='修断链：把指向不存在条目的引用域重新连到正确条目')
     p.add_argument('docx')
     p.add_argument('--zotero-db', metavar='PATH',
-                   help='zotero.sqlite 路径；不给则找 ~/Zotero/zotero.sqlite，再读 ZOTERO_DB')
+                   help='zotero.sqlite 路径；不给则读 ZOTERO_DB，再找 ~/Zotero/zotero.sqlite')
     p.add_argument('--apply', action='store_true', help='实际写入；默认只干跑')
     p.add_argument('--out', metavar='PATH', help='写到新文件（默认原地写，并自动备份）')
     p.set_defaults(func=cmd_repair)

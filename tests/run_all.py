@@ -11,8 +11,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TESTS = ['test_heal.py', 'test_renumber.py', 'test_lift.py', 'test_en.py',
-         'test_repair.py', 'test_patch.py', 'test_superscript.py',
+TESTS = ['test_heal.py', 'test_renumber.py', 'test_lift.py', 'test_lift_from_lib.py',
+         'test_en.py', 'test_repair.py', 'test_patch.py', 'test_superscript.py',
          'test_demo.py', 'audit.py']
 
 
